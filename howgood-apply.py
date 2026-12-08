@@ -21,21 +21,26 @@ def sign_body(body: bytes, secret: str) -> str:
     return hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
 
 
+def build_headers(signature: str) -> dict[str, str]:
+    """Build HTTP headers for the signed application request."""
+    return {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "User-Agent": (
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "X-HMAC-Signature": signature,
+    }
+
+
 def build_curl_command(endpoint: str, raw_body: bytes, signature: str) -> str:
     """Build a shell-escaped curl command for submitting the signed request."""
-    parts = [
-        "curl",
-        "-i",
-        "-X",
-        "POST",
-        shlex.quote(endpoint),
-        "-H",
-        shlex.quote("Content-Type: application/json"),
-        "-H",
-        shlex.quote(f"X-HMAC-Signature: {signature}"),
-        "--data-raw",
-        shlex.quote(raw_body.decode("utf-8")),
-    ]
+    parts = ["curl", "-i", "-X", "POST", shlex.quote(endpoint)]
+    for name, value in build_headers(signature).items():
+        parts.extend(["-H", shlex.quote(f"{name}: {value}")])
+    parts.extend(["--data-raw", shlex.quote(raw_body.decode("utf-8"))])
     return " ".join(parts)
 
 
@@ -49,10 +54,7 @@ def submit_application(
         endpoint,
         data=raw_body,
         method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "X-HMAC-Signature": signature,
-        },
+        headers=build_headers(signature),
     )
 
     try:
